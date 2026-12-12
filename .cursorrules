@@ -1,0 +1,61 @@
+# WaveField — coding rules
+
+WaveField is a 3D urban RF sandbox. Follow these boundaries even if a task asks for a shortcut. Product formulas live in PROJECT_IDEA.md. If a formula and a comment disagree, PROJECT_IDEA.md wins.
+
+## Engine boundary
+
+Files under `src/engine/` are pure TypeScript.
+
+- Allowed imports: other `src/engine/` modules and `src/types/`.
+- Forbidden imports and references: `react`, `react-dom`, `three`, `@react-three/*`, `zustand`, `window`, `document`, `localStorage`, `navigator`, any DOM type, `Math.random`, `Date.now`, `performance.now`.
+- Every exported RF function is deterministic. Same coordinates, antenna, bandwidth, and footprints → same numbers.
+- Do not add a "demo", "fallback", or "preview" SNR, RSRP, path loss, capacity, or delay spread. If the solver has not produced a value, the UI shows a blank (em dash) and `null` in exported JSON.
+- Shadow fading is 0 dB. Do not sample a Gaussian. Geometric LoS comes from the footprints, not from the TR 38.901 LoS probability.
+
+## Worker
+
+The 200×200 SNR grid runs only in `src/workers/propagation.worker.ts`.
+
+- Do not loop the grid on the main thread, in a Zustand action, or inside a React render.
+- Ship buildings as a `Float32Array` of `(x, z, width, depth, height)`. Do not `postMessage` a `THREE.Mesh`, a `MeshBVH` instance, or anything that contains one, unless it has been serialized to a transferable buffer on purpose.
+- Return the grid with a transferable buffer: `postMessage({ jobId, gridBuffer }, [gridBuffer.buffer])`.
+- Tag every request with a monotonic `jobId`. Apply a result only if it matches the latest id. Keep one in-flight solve and at most one pending solve.
+
+## Rendering
+
+- The heatmap is a `THREE.DataTexture` (`RedFormat`, `FloatType`) of the worker's `Float32Array`, sampled by the heatmap shader. Do not rebuild city geometry, allocate a new mesh per cell, or `setState` per drag frame to show SNR.
+- gNB and probe dragging write the external live-pose store (or refs). Components that mount Three objects must not subscribe to per-frame position state.
+- Zustand is for slider-rate and click-rate state: preset, carrier, power, downtilt, azimuth, requested antenna height, layer toggles, camera preset.
+- Building meshes used for picking and LoS must have `computeBoundsTree()` applied (prototype patched from `three-mesh-bvh`) before rays are cast.
+
+## Scene vs math
+
+- Placement constraints (roof snap, street push, bearings) stay in `src/scene/placement.ts` and must not import `three` or `react`.
+- Three.js code stays in `src/scene/`. React components in `src/components/` do not import `three` except through a scene component.
+- Shared contracts (`BuildingFootprint`, transmitter, receiver, `GridResult`, `ProbeTelemetry`) live in `src/types/rf.ts`. Do not duplicate them.
+
+## Visual tokens
+
+- Page and clear color `#090D16`.
+- HUD panels: background `rgba(17, 24, 39, 0.8)`, border `1px solid rgba(255, 255, 255, 0.08)`, backdrop blur. Telemetry numbers are tabular monospace.
+- Buildings: matte slate between `#1E293B` and `#334155`. No saturated facade colors. The heatmap and the rays carry the color.
+- Direct ray `#00F0FF`. Reflected ray `#FF2A85`.
+- SNR ramp: outage `< 3 dB` `#0F172A`, QPSK `3–10` `#2563EB`, 16-QAM `10–18` `#06B6D4`, 64-QAM `18–25` `#F59E0B`, 256-QAM `≥ 25` `#EF4444`. Use `MODULATION_RAMP` in `src/types/rf.ts`. Do not invent a second palette.
+
+## Tests
+
+- New engine behavior needs a Vitest in `tests/` that locks a numeric result (path loss at a known distance and frequency, tier edges, delay spread of a fixed tap set).
+- Preset and placement changes should keep `npm test` asserting: downtown has 45 buildings, default gNB is inside a footprint, default probe is outside all footprints, footprints do not overlap.
+
+## Scope
+
+- Do not start the next phase's files while the current phase is unfinished, unless the user explicitly says to continue.
+- Phase 2 files: `src/engine/pathLoss3gpp.ts`, `src/engine/rayTracer.ts`, `src/engine/linkBudget.ts`, `src/workers/propagation.worker.ts`, `tests/pathLoss3gpp.test.ts`, `tests/linkBudget.test.ts`.
+- Phase 3 files: `src/scene/HeatmapShaderPlane.tsx`, magenta ray drawing from solver taps, constellation EVM from live SNR, coverage percentages in the JSON export.
+
+## Style
+
+- TypeScript strict. No `any` unless a third-party type is genuinely missing, and then isolate it.
+- Prefer a named pure function over a hook when the work is math or geometry.
+- Comments explain a constraint or a unit. Do not restate the line.
+- Do not add a second state store for the same radio parameter.
