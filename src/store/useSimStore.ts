@@ -81,6 +81,8 @@ interface SimState extends Scenario {
   cameraPreset: CameraPreset | null;
   cameraNonce: number;
   fps: number;
+  /** Worker coverage solve. The heatmap itself is a later pass. */
+  gridSolve: "idle" | "running" | "ready";
   setMode: (mode: AppMode) => void;
   setPreset: (id: PresetId) => void;
   setFrequencyGHz: (value: number) => void;
@@ -108,6 +110,7 @@ export const useSimStore = create<SimState>()((set, get) => ({
   cameraPreset: "perspective",
   cameraNonce: 0,
   fps: 0,
+  gridSolve: "idle",
   setMode: (mode) => set(mode === "ray-tracer" ? { mode, showLos: true } : { mode }),
   setPreset: (id) => {
     const next = scenarioFromPreset(id, {
