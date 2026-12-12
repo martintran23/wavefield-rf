@@ -85,7 +85,7 @@ export const MODULATION_RAMP: readonly ModulationStop[] = [
   { id: "qpsk", label: "QPSK", range: "3–10 dB", minDb: 3, maxDb: 10, color: "#2563EB" },
   { id: "16qam", label: "16-QAM", range: "10–18 dB", minDb: 10, maxDb: 18, color: "#06B6D4" },
   { id: "64qam", label: "64-QAM", range: "18–25 dB", minDb: 18, maxDb: 25, color: "#F59E0B" },
-  { id: "256qam", label: "256-QAM", range: "> 25 dB", minDb: 25, maxDb: Number.POSITIVE_INFINITY, color: "#EF4444" },
+  { id: "256qam", label: "256-QAM", range: "≥ 25 dB", minDb: 25, maxDb: Number.POSITIVE_INFINITY, color: "#EF4444" },
 ] as const;
 
 export const RAY_COLORS = {
@@ -103,7 +103,7 @@ export interface GridResult {
 
 /**
  * Probe metrics from the link-budget engine.
- * Phase 1 leaves this null. Do not invent a stand-in.
+ * Null in an export only when that engine has not been asked yet.
  */
 export interface ProbeTelemetry {
   rsrpDbm: number;
