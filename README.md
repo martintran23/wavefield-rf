@@ -2,14 +2,14 @@
 
 Interactive 3D sandbox for urban 5G/6G coverage. Drag a rooftop gNB and a street probe through a city model and read a link budget that is computed from those coordinates, the antenna, and the buildings.
 
-Phase 0 and Phase 1 are in the tree now: the specification, three city presets, the WebGL viewport, and the glass HUD. The 3GPP solver, the coverage worker, and the SNR heatmap shader are specified in `PROJECT_IDEA.md` and land in later phases. Until they do, RSRP, SNR, path loss, capacity, and delay spread stay blank on purpose. Slant range and geometric line-of-sight are live, because they come from the mesh.
+Phase 0 through Phase 2 are in the tree: the specification, three city presets, the WebGL viewport, the glass HUD, and the 3GPP link budget. The SNR heatmap shader is specified in `PROJECT_IDEA.md` and lands in Phase 3. Slant range, geometric line-of-sight, RSRP, SNR, path loss, capacity, and delay spread are computed from the live site. Coverage percentages stay blank until the heatmap pass counts the worker grid.
 
 ## Highlights
 
 - **Map-based LoS, not a coin flip.** Building meshes carry a `three-mesh-bvh` tree. A ray from the gNB phase center to `Rx-01` either clears the street or stops on a facade.
 - **Drag path stays off the React render loop.** Gizmo motion writes a tiny external pose store. The HUD patches text nodes from that subscription. Slider-rate scenario state stays in Zustand.
 - **UMi-scaled cities.** Downtown is a street canyon (~45 blocks, 12 m streets, roofs up to 54 m). The campus is a courtyard of mid-rise bars. The suburb is a low-rise grid split by an arterial cross.
-- **Radio controls are real state.** Carrier (log-scaled 0.7–100 GHz), power, downtilt, azimuth, and antenna height drive the mast and the panel mesh. They are the inputs the Phase 2 engine will consume without a second source of truth.
+- **Radio controls are real state.** Carrier (log-scaled 0.7–100 GHz), power, downtilt, azimuth, and antenna height drive the mast, the panel mesh, and the UMi link budget. There is one source of truth for each.
 
 ## Tech stack
 
@@ -32,8 +32,8 @@ src/data/presets/           downtownCanyon, techCampus, suburbanGrid
 src/scene/                  Viewport, city + BVH, gNB, probe ray, placement
 src/store/useSimStore.ts    Preset, RF sliders, camera, layer toggles
 src/components/             Top bar, sidebar, probe HUD, status bar
-src/engine/                 Phase 2 — pure path loss, rays, link budget
-src/workers/                Phase 2 — 200×200 solve, transferable Float32Array
+src/engine/                UMi path loss, specular rays, link budget
+src/workers/               200×200 solve, transferable Float32Array, job coalescing
 ```
 
 `src/scene/placement.ts` is plain TypeScript (no Three.js, no React). It snaps the gNB onto a roof and pushes the probe out of footprints. The viewport consumes the same functions the tests do.
@@ -93,8 +93,8 @@ A cyan beam means the BVH ray reaches the probe without hitting another building
 **Modes** (top bar) change the sidebar's emphasis, not the city:
 
 - **Simulation** — site and radio controls.
-- **Ray tracer** — LoS / NLoS legend and what the bounce pass will add.
-- **Link budget** — the UMi, noise, and SNR relations the engine will evaluate.
+- **Ray tracer** — LoS / NLoS legend. Reflections change the delay spread; magenta rays are the next pass.
+- **Link budget** — the UMi, noise, and SNR relations evaluated for the probe.
 
 ### Telemetry
 
@@ -102,9 +102,9 @@ The probe card (`Rx-01`) shows:
 
 - Live easting, northing, and heights for the gNB and the probe, plus slant range.
 - Geometric visibility from the BVH ray (`LoS` or `Blocked`).
-- RSRP, noise, SNR, path loss, MCS capacity, and RMS delay spread as an em dash until Phase 2 fills them from `src/engine/`.
+- RSRP, noise, SNR, path loss, MCS capacity, and RMS delay spread from `src/engine/` at the live coordinates. The constellation canvas stays an ideal **16-QAM** reference until EVM is tied to that SNR.
 
-The constellation canvas draws an ideal **16-QAM** reference (no noise). EVM scatter tied to live SNR arrives with the link budget. The sidebar legend is the heatmap ramp the shader will use:
+The sidebar legend is the heatmap ramp the shader will use:
 
 | Color | Tier | SNR |
 | --- | --- | --- |
@@ -118,13 +118,13 @@ Cyan `#00F0FF` is direct LoS. Magenta `#FF2A85` is a reflection.
 
 ### Status bar
 
-- Active camera preset, ground extent, and the planned grid (`200×200` cells, cell size = extent / 200).
+- Active camera preset, ground extent, and the worker grid (`200×200` cells, cell size = extent / 200). The status reads `solving` or `ready`. The cells are not drawn until the heatmap shader.
 - **Reset site** restores the preset's gNB and probe.
-- **Export data** downloads the live configuration: preset, antenna, coordinates, slant range, geometric LoS. `propagation` and `coverage` are `null` until the grid solver is running. Coverage percentages will be counts over the transferred SNR array, not constants.
+- **Export data** downloads the live configuration and the probe link budget (`propagation`). `coverage` stays `null` until the heatmap pass counts tiers on the transferred SNR grid.
 
 ## Tests
 
-`npm test` covers placement and the presets: rooftop sites, street probes, no overlapping footprints, the downtown count (45), compass bearings, and a direct segment that does not cut a neighboring block. Path-loss and link-budget suites are part of Phase 2 (`tests/pathLoss3gpp.test.ts`, `tests/linkBudget.test.ts`).
+`npm test` locks placement, the three presets, UMi path loss (LoS, NLoS, 3.5 vs 28 GHz, penetration), QAM edges, a two-tap delay spread, and the worker's one-in-flight queue.
 
 ## Phase status
 
@@ -132,7 +132,7 @@ Cyan `#00F0FF` is direct LoS. Magenta `#FF2A85` is a reflection.
 | --- | --- |
 | 0 — Spec, scaffold, presets | Done |
 | 1 — Viewport, city, BVH, HUD | Done |
-| 2 — 3GPP engine, worker, probe metrics | Not started |
+| 2 — 3GPP engine, worker, probe metrics | Done |
 | 3 — GLSL heatmap, magenta rays, coverage export | Not started |
 
 Formulas, the worker transfer protocol, and the shader contract are in `PROJECT_IDEA.md`.
