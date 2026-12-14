@@ -138,13 +138,13 @@ export function ControlSidebar() {
                 label="Reflected multipath"
                 checked={false}
                 disabled
-                hint="First-order reflections are drawn once the ray tracer is running."
+                hint="Reflections are in the probe delay spread. Magenta rays are drawn in the next pass."
               />
               <Toggle
                 label="SNR heatmap"
                 checked={false}
                 disabled
-                hint="The 200×200 SNR texture is uploaded when the propagation worker is connected."
+                hint="The worker fills the 200×200 grid. The GLSL heatmap is the next pass."
               />
             </div>
           </section>
@@ -198,7 +198,9 @@ function RayTracerNote() {
       <p>
         Cyan is the geometric ray from the phase center to Rx-01. It stops on the first facade the BVH reports.
       </p>
-      <p className="mt-1.5 text-slate-500">Magenta bounces are added with the specular wall tracer.</p>
+      <p className="mt-1.5 text-slate-500">
+        First-order reflections are in the probe delay spread. Magenta rays are drawn in the next pass.
+      </p>
     </section>
   );
 }
@@ -210,7 +212,7 @@ function LinkBudgetNote() {
       <p>N = −174 + 10 log10(B) + NF</p>
       <p>SNR = RSRP − N</p>
       <p className="mt-1.5 font-sans text-[11px] text-slate-500">
-        RSRP, SNR, capacity, and delay spread publish from the link-budget engine.
+        The probe card reads RSRP, SNR, capacity, and delay spread from that engine.
       </p>
     </section>
   );

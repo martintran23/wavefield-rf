@@ -1,21 +1,30 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { currentProbeLink } from "../scene/probeLink";
 import { livePose, type LivePose } from "../scene/livePose";
 import { useSimStore } from "../store/useSimStore";
+import { MODULATION_RAMP, type ModulationTier } from "../types/rf";
 
 export function ProbeTelemetryHUD() {
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const frequencyGHz = useSimStore((state) => state.frequencyGHz);
   const powerDbm = useSimStore((state) => state.powerDbm);
+  const downtiltDeg = useSimStore((state) => state.downtiltDeg);
+  const azimuthDeg = useSimStore((state) => state.azimuthDeg);
+  const antennaHeightM = useSimStore((state) => state.antennaHeightM);
+  const presetId = useSimStore((state) => state.presetId);
   const mode = useSimStore((state) => state.mode);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = root.current;
     if (!node) return;
-    const paint = () => paintPose(node, livePose.get());
+    const paint = () => {
+      paintPose(node, livePose.get());
+      paintLink(node);
+    };
     paint();
     return livePose.subscribe(paint);
-  }, [frequencyGHz, powerDbm, mode]);
+  }, [frequencyGHz, powerDbm, downtiltDeg, azimuthDeg, antennaHeightM, presetId]);
 
   useEffect(() => {
     const node = canvas.current;
@@ -34,7 +43,7 @@ export function ProbeTelemetryHUD() {
       ref={root}
       className="glass-panel pointer-events-auto absolute bottom-16 left-3 w-[272px] max-h-[calc(100%-8.25rem)] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-xl"
     >
-      <header className="flex items-start justify-between gap-3 border-b border-white/8 px-3.5 py-2.5">
+      <header className="flex items-start justify-between gap-3 border-b border-white/8 px-3.5 py-2">
         <div>
           <div className="font-mono text-[10px] tracking-[0.18em] text-[#00F0FF]">Rx-01</div>
           <div className="text-[12px] text-slate-400">Street probe · 1.5 m UE</div>
@@ -45,7 +54,7 @@ export function ProbeTelemetryHUD() {
         </div>
       </header>
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 px-3.5 py-3 text-[12px]">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-3.5 py-2.5 text-[12px]">
         <dt className="text-slate-500">gNB-01</dt>
         <dd data-pose="tx" className="text-right font-mono text-[12px] tabular-nums text-slate-100">
           {formatSite(pose.txX, pose.txZ, pose.txY)}
@@ -67,18 +76,20 @@ export function ProbeTelemetryHUD() {
         </dt>
       </dl>
 
-      <div className="border-t border-white/8 px-3.5 py-2.5">
+      <div className="border-t border-white/8 px-3.5 py-2">
         <div className="mb-1.5 flex items-baseline justify-between">
           <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Propagation</span>
-          <span className="font-mono text-[10px] text-slate-600">solver offline</span>
+          <span data-pose="tier" className="font-mono text-[10px] tabular-nums text-slate-500">
+            —
+          </span>
         </div>
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[12px] tabular-nums">
-          <Metric label="RSRP" />
-          <Metric label="SNR" />
-          <Metric label="Path loss" />
-          <Metric label="Capacity" />
-          <Metric label="Delay spread" />
-          <Metric label="Noise floor" />
+        <dl className="grid grid-cols-1 gap-y-1 font-mono text-[12px] tabular-nums">
+          <Metric label="RSRP" pose="rsrp" unit="dBm" />
+          <Metric label="SNR" pose="snr" unit="dB" />
+          <Metric label="Path loss" pose="path" unit="dB" />
+          <Metric label="Capacity" pose="capacity" unit="Mb/s" />
+          <Metric label="Delay spread" pose="delay" unit="ns" />
+          <Metric label="Noise floor" pose="noise" unit="dBm" />
         </dl>
       </div>
 
@@ -87,19 +98,48 @@ export function ProbeTelemetryHUD() {
           <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">16-QAM reference</span>
           <span className="font-mono text-[10px] text-slate-600">EVM from SNR later</span>
         </div>
-        <canvas ref={canvas} className="h-28 w-full rounded-md bg-[#070B12]" />
+        <canvas ref={canvas} className="h-24 w-full rounded-md bg-[#070B12]" />
       </div>
     </section>
   );
 }
 
-function Metric({ label }: { label: string }) {
+function Metric({ label, pose, unit }: { label: string; pose: string; unit: string }) {
   return (
     <div className="flex items-baseline justify-between gap-2 text-slate-500">
       <span className="font-sans text-[11px]">{label}</span>
-      <span>—</span>
+      <span className="shrink-0 whitespace-nowrap text-slate-100">
+        <span data-pose={pose}>—</span>
+        <span className="text-slate-500"> {unit}</span>
+      </span>
     </div>
   );
+}
+
+const TIER_LABEL: Record<ModulationTier, string> = {
+  outage: "Outage",
+  qpsk: "QPSK",
+  "16qam": "16-QAM",
+  "64qam": "64-QAM",
+  "256qam": "256-QAM",
+};
+
+function paintLink(root: HTMLElement) {
+  const link = currentProbeLink();
+  setText(root, "rsrp", link.rsrpDbm.toFixed(1));
+  setText(root, "snr", link.snrDb.toFixed(1));
+  setText(root, "path", link.pathLossDb.toFixed(1));
+  setText(root, "capacity", link.capacityMbps.toFixed(1));
+  setText(root, "delay", link.delaySpreadNs.toFixed(1));
+  setText(root, "noise", link.noiseDbm.toFixed(1));
+  const tier = root.querySelector<HTMLElement>('[data-pose="tier"]');
+  if (!tier) return;
+  tier.textContent = TIER_LABEL[link.modulation];
+  tier.style.color = link.modulation === "outage" ? "#94a3b8" : rampColor(link.modulation);
+}
+
+function rampColor(id: ModulationTier): string {
+  return MODULATION_RAMP.find((stop) => stop.id === id)?.color ?? "#94a3b8";
 }
 
 function paintPose(root: HTMLElement, pose: LivePose) {

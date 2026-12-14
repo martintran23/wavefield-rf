@@ -3,6 +3,9 @@ import { BottomStatusBar } from "./components/BottomStatusBar";
 import { ControlSidebar } from "./components/ControlSidebar";
 import { TopNavBar } from "./components/TopNavBar";
 import { Viewport3D } from "./scene/Viewport3D";
+import { startPropagation } from "./workers/propagationClient";
+
+startPropagation();
 
 export default function App() {
   return (

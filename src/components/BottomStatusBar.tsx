@@ -1,5 +1,7 @@
 import { Download, RotateCcw } from "lucide-react";
 import { PRESETS } from "../data/presets";
+import { DEFAULT_BANDWIDTH_HZ, DEFAULT_NOISE_FIGURE_DB } from "../engine/linkBudget";
+import { currentProbeLink } from "../scene/probeLink";
 import { livePose } from "../scene/livePose";
 import { useSimStore } from "../store/useSimStore";
 import { GRID_RESOLUTION, type CameraPreset } from "../types/rf";
@@ -17,6 +19,8 @@ export function BottomStatusBar() {
   const resetSite = useSimStore((state) => state.resetSite);
   const extent = PRESETS[presetId].extent;
   const cell = extent / GRID_RESOLUTION;
+  const gridSolve = useSimStore((state) => state.gridSolve);
+  const gridLabel = gridSolve === "ready" ? "ready" : gridSolve === "running" ? "solving" : "idle";
 
   return (
     <footer className="glass-panel pointer-events-auto absolute bottom-3 left-3 right-3 flex h-10 items-center gap-3 rounded-xl px-3 text-[11px]">
@@ -45,6 +49,8 @@ export function BottomStatusBar() {
         Grid {GRID_RESOLUTION}×{GRID_RESOLUTION}
         <span className="mx-2 text-slate-600">·</span>
         {cell.toFixed(2)} m cells
+        <span className="mx-2 text-slate-600">·</span>
+        {gridLabel}
       </div>
       <div className="ml-auto flex items-center gap-2">
         <button
@@ -106,7 +112,7 @@ function exportSnapshot() {
       slantRangeM: round(pose.slantM),
       lineOfSight: pose.los,
     },
-    propagation: null,
+    propagation: propagationSnapshot(),
     coverage: null,
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -116,6 +122,24 @@ function exportSnapshot() {
   link.download = `wavefield-${preset.id}.json`;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+function propagationSnapshot() {
+  const link = currentProbeLink();
+  return {
+    model: "3gpp-tr-38.901-umi",
+    bandwidthHz: DEFAULT_BANDWIDTH_HZ,
+    noiseFigureDb: DEFAULT_NOISE_FIGURE_DB,
+    geometricLos: link.geometricLos,
+    rsrpDbm: round(link.rsrpDbm),
+    noiseDbm: round(link.noiseDbm),
+    snrDb: round(link.snrDb),
+    pathLossDb: round(link.pathLossDb),
+    capacityMbps: round(link.capacityMbps),
+    shannonMbps: round(link.shannonMbps),
+    delaySpreadNs: round(link.delaySpreadNs),
+    modulation: link.modulation,
+  };
 }
 
 function round(value: number): number {
