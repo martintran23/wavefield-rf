@@ -1,10 +1,11 @@
 import { Download, RotateCcw } from "lucide-react";
 import { PRESETS } from "../data/presets";
-import { DEFAULT_BANDWIDTH_HZ, DEFAULT_NOISE_FIGURE_DB } from "../engine/linkBudget";
+import { coverageFromGrid, DEFAULT_BANDWIDTH_HZ, DEFAULT_NOISE_FIGURE_DB } from "../engine/linkBudget";
 import { currentProbeLink } from "../scene/probeLink";
 import { livePose } from "../scene/livePose";
 import { useSimStore } from "../store/useSimStore";
 import { GRID_RESOLUTION, type CameraPreset } from "../types/rf";
+import { getLatestSnrGrid } from "../workers/propagationClient";
 
 const CAMERAS: { id: CameraPreset; label: string }[] = [
   { id: "top-down", label: "Top-Down" },
@@ -113,7 +114,7 @@ function exportSnapshot() {
       lineOfSight: pose.los,
     },
     propagation: propagationSnapshot(),
-    coverage: null,
+    coverage: coverageSnapshot(),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -139,6 +140,27 @@ function propagationSnapshot() {
     shannonMbps: round(link.shannonMbps),
     delaySpreadNs: round(link.delaySpreadNs),
     modulation: link.modulation,
+  };
+}
+
+function coverageSnapshot() {
+  if (useSimStore.getState().gridSolve !== "ready") return null;
+  const grid = getLatestSnrGrid();
+  if (!grid) return null;
+  const coverage = coverageFromGrid(grid.snrDb);
+  if (!coverage.percent) {
+    return { outdoorCells: coverage.outdoorCells, indoorCells: coverage.indoorCells, percent: null };
+  }
+  return {
+    outdoorCells: coverage.outdoorCells,
+    indoorCells: coverage.indoorCells,
+    percent: {
+      outage: round(coverage.percent.outage),
+      qpsk: round(coverage.percent.qpsk),
+      "16qam": round(coverage.percent["16qam"]),
+      "64qam": round(coverage.percent["64qam"]),
+      "256qam": round(coverage.percent["256qam"]),
+    },
   };
 }
 
