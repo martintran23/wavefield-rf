@@ -10,6 +10,7 @@ import { CityBuildings } from "./CityBuildings";
 import { HeatmapShaderPlane } from "./HeatmapShaderPlane";
 import { livePose } from "./livePose";
 import { MultipathVisualizer } from "./MultipathVisualizer";
+import { ReflectionRays } from "./ReflectionRays";
 import { TransmitterNode } from "./TransmitterNode";
 
 function Ground() {
@@ -146,6 +147,7 @@ export function Viewport3D() {
       <CityBuildings />
       <TransmitterNode />
       <MultipathVisualizer />
+      <ReflectionRays />
       <OrbitControls
         ref={orbitRef}
         makeDefault
