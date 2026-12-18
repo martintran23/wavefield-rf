@@ -153,7 +153,7 @@ export function MultipathVisualizer() {
           <cylinderGeometry args={[0.38, 0.46, 0.16, 24]} />
           <meshStandardMaterial color="#083344" emissive="#00F0FF" emissiveIntensity={0.85} roughness={0.32} metalness={0.25} />
         </mesh>
-        <mesh position={[0, -1.48, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh position={[0, -1.38, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.65, 0.82, 40]} />
           <meshBasicMaterial color="#00F0FF" transparent opacity={0.75} depthWrite={false} toneMapped={false} side={THREE.DoubleSide} />
         </mesh>

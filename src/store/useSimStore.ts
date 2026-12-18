@@ -78,10 +78,12 @@ interface SimState extends Scenario {
   showBuildings: boolean;
   showGrid: boolean;
   showLos: boolean;
+  showReflections: boolean;
+  showHeatmap: boolean;
   cameraPreset: CameraPreset | null;
   cameraNonce: number;
   fps: number;
-  /** Worker coverage solve. The heatmap itself is a later pass. */
+  /** Worker coverage solve. The heatmap uploads when this returns to ready. */
   gridSolve: "idle" | "running" | "ready";
   setMode: (mode: AppMode) => void;
   setPreset: (id: PresetId) => void;
@@ -98,6 +100,8 @@ interface SimState extends Scenario {
   setShowBuildings: (value: boolean) => void;
   setShowGrid: (value: boolean) => void;
   setShowLos: (value: boolean) => void;
+  setShowReflections: (value: boolean) => void;
+  setShowHeatmap: (value: boolean) => void;
   resetSite: () => void;
 }
 
@@ -107,11 +111,14 @@ export const useSimStore = create<SimState>()((set, get) => ({
   showBuildings: true,
   showGrid: true,
   showLos: true,
+  showReflections: true,
+  showHeatmap: true,
   cameraPreset: "perspective",
   cameraNonce: 0,
   fps: 0,
   gridSolve: "idle",
-  setMode: (mode) => set(mode === "ray-tracer" ? { mode, showLos: true } : { mode }),
+  setMode: (mode) =>
+    set(mode === "ray-tracer" ? { mode, showLos: true, showReflections: true } : { mode }),
   setPreset: (id) => {
     const next = scenarioFromPreset(id, {
       frequencyGHz: get().frequencyGHz,
@@ -184,6 +191,8 @@ export const useSimStore = create<SimState>()((set, get) => ({
   setShowBuildings: (showBuildings) => set({ showBuildings }),
   setShowGrid: (showGrid) => set({ showGrid }),
   setShowLos: (showLos) => set({ showLos }),
+  setShowReflections: (showReflections) => set({ showReflections }),
+  setShowHeatmap: (showHeatmap) => set({ showHeatmap }),
   resetSite: () => {
     const next = scenarioFromPreset(get().presetId, {
       frequencyGHz: get().frequencyGHz,

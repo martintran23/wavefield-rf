@@ -7,8 +7,10 @@ import { PRESETS } from "../data/presets";
 import { useSimStore } from "../store/useSimStore";
 import { computeCameraGoal } from "./cameraGoals";
 import { CityBuildings } from "./CityBuildings";
+import { HeatmapShaderPlane } from "./HeatmapShaderPlane";
 import { livePose } from "./livePose";
 import { MultipathVisualizer } from "./MultipathVisualizer";
+import { ReflectionRays } from "./ReflectionRays";
 import { TransmitterNode } from "./TransmitterNode";
 
 function Ground() {
@@ -141,9 +143,11 @@ export function Viewport3D() {
       <directionalLight position={[-60, 110, 36]} intensity={4.4} color="#f8fafc" />
       <directionalLight position={[48, 40, -24]} intensity={1.15} color="#bae6fd" />
       <Ground />
+      <HeatmapShaderPlane />
       <CityBuildings />
       <TransmitterNode />
       <MultipathVisualizer />
+      <ReflectionRays />
       <OrbitControls
         ref={orbitRef}
         makeDefault

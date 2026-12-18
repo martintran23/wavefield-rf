@@ -105,6 +105,17 @@ export interface GridResult {
  * Probe metrics from the link-budget engine.
  * Null in an export only when that engine has not been asked yet.
  */
+/**
+ * Outdoor-cell shares from a solved SNR grid.
+ * Indoor cells are NaN and stay out of the percentages.
+ * `percent` is null when the grid has no outdoor cell.
+ */
+export interface CoverageFractions {
+  outdoorCells: number;
+  indoorCells: number;
+  percent: Record<ModulationTier, number> | null;
+}
+
 export interface ProbeTelemetry {
   rsrpDbm: number;
   noiseDbm: number;

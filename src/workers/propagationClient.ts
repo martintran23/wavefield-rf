@@ -53,10 +53,16 @@ const coalescer = createCoalescer<SolveJob>();
 let worker: Worker | null = null;
 let started = false;
 let lastKey = "";
-let latestGrid: Float32Array | null = null;
+export interface AppliedSnrGrid {
+  snrDb: Float32Array;
+  extent: number;
+  resolution: number;
+}
+
+let latestGrid: AppliedSnrGrid | null = null;
 
 /** Latest applied SNR grid. Null until a solve matching the newest job returns. */
-export function getLatestSnrGrid(): Float32Array | null {
+export function getLatestSnrGrid(): AppliedSnrGrid | null {
   return latestGrid;
 }
 
@@ -71,7 +77,11 @@ export function startPropagation(): void {
   };
   worker.onmessage = (event: MessageEvent<PropagationResponse>) => {
     const { accept, send } = coalescer.finish(event.data.jobId);
-    if (accept && event.data.gridBuffer.length > 0) latestGrid = event.data.gridBuffer;
+    if (accept && event.data.gridBuffer.length > 0) {
+      const extent = PRESETS[useSimStore.getState().presetId].extent;
+      const resolution = Math.round(Math.sqrt(event.data.gridBuffer.length));
+      latestGrid = { snrDb: event.data.gridBuffer, extent, resolution };
+    }
     if (send) {
       dispatch(send);
       return;

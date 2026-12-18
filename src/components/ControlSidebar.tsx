@@ -17,6 +17,8 @@ export function ControlSidebar() {
   const showBuildings = useSimStore((state) => state.showBuildings);
   const showGrid = useSimStore((state) => state.showGrid);
   const showLos = useSimStore((state) => state.showLos);
+  const showReflections = useSimStore((state) => state.showReflections);
+  const showHeatmap = useSimStore((state) => state.showHeatmap);
   const setFrequencyGHz = useSimStore((state) => state.setFrequencyGHz);
   const setPowerDbm = useSimStore((state) => state.setPowerDbm);
   const setDowntiltDeg = useSimStore((state) => state.setDowntiltDeg);
@@ -25,6 +27,8 @@ export function ControlSidebar() {
   const setShowBuildings = useSimStore((state) => state.setShowBuildings);
   const setShowGrid = useSimStore((state) => state.setShowGrid);
   const setShowLos = useSimStore((state) => state.setShowLos);
+  const setShowReflections = useSimStore((state) => state.setShowReflections);
+  const setShowHeatmap = useSimStore((state) => state.setShowHeatmap);
 
   const freqSlider = frequencyToSlider(frequencyGHz);
 
@@ -136,15 +140,15 @@ export function ControlSidebar() {
               <Toggle label="Direct LoS ray" checked={showLos} onChange={setShowLos} />
               <Toggle
                 label="Reflected multipath"
-                checked={false}
-                disabled
-                hint="Reflections are in the probe delay spread. Magenta rays are drawn in the next pass."
+                checked={showReflections}
+                onChange={setShowReflections}
+                hint="First-order wall bounces from the probe solve. Bright magenta is within 20 dB of the strongest tap."
               />
               <Toggle
                 label="SNR heatmap"
-                checked={false}
-                disabled
-                hint="The worker fills the 200×200 grid. The GLSL heatmap is the next pass."
+                checked={showHeatmap}
+                onChange={setShowHeatmap}
+                hint="Outdoor SNR from the 200×200 worker grid, colored with the modulation ramp."
               />
             </div>
           </section>
@@ -197,9 +201,7 @@ function RayTracerNote() {
     <section className="rounded-lg border border-white/8 bg-black/25 px-3 py-2.5 text-[12px] leading-snug text-slate-300">
       <p>
         Cyan is the geometric ray from the phase center to Rx-01. It stops on the first facade the BVH reports.
-      </p>
-      <p className="mt-1.5 text-slate-500">
-        First-order reflections are in the probe delay spread. Magenta rays are drawn in the next pass.
+        Magenta is a first-order wall bounce from the link solver. A bright ray is within 20 dB of the strongest tap and is what moves the delay spread.
       </p>
     </section>
   );
@@ -212,7 +214,7 @@ function LinkBudgetNote() {
       <p>N = −174 + 10 log10(B) + NF</p>
       <p>SNR = RSRP − N</p>
       <p className="mt-1.5 font-sans text-[11px] text-slate-500">
-        The probe card reads RSRP, SNR, capacity, and delay spread from that engine.
+        The probe card reads RSRP, SNR, capacity, and delay spread from that engine. The heatmap colors the same tiers, and the export counts them on the worker grid.
       </p>
     </section>
   );

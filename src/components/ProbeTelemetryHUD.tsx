@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { evmFraction } from "../engine/linkBudget";
 import { currentProbeLink } from "../scene/probeLink";
 import { livePose, type LivePose } from "../scene/livePose";
 import { useSimStore } from "../store/useSimStore";
@@ -20,7 +21,9 @@ export function ProbeTelemetryHUD() {
     if (!node) return;
     const paint = () => {
       paintPose(node, livePose.get());
-      paintLink(node);
+      const link = paintLink(node);
+      const plot = canvas.current;
+      if (plot && link) drawConstellation(plot, link.modulation, link.snrDb);
     };
     paint();
     return livePose.subscribe(paint);
@@ -29,7 +32,10 @@ export function ProbeTelemetryHUD() {
   useEffect(() => {
     const node = canvas.current;
     if (!node) return;
-    const draw = () => drawConstellation(node);
+    const draw = () => {
+      const link = currentProbeLink();
+      drawConstellation(node, link.modulation, link.snrDb);
+    };
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(node);
@@ -95,8 +101,10 @@ export function ProbeTelemetryHUD() {
 
       <div className={`border-t border-white/8 px-3.5 py-2.5 ${mode === "link-budget" ? "bg-white/[0.03]" : ""}`}>
         <div className="mb-2 flex items-baseline justify-between">
-          <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">16-QAM reference</span>
-          <span className="font-mono text-[10px] text-slate-600">EVM from SNR later</span>
+          <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Constellation</span>
+          <span data-pose="evm" className="font-mono text-[10px] tabular-nums text-slate-500">
+            —
+          </span>
         </div>
         <canvas ref={canvas} className="h-24 w-full rounded-md bg-[#070B12]" />
       </div>
@@ -132,10 +140,17 @@ function paintLink(root: HTMLElement) {
   setText(root, "capacity", link.capacityMbps.toFixed(1));
   setText(root, "delay", link.delaySpreadNs.toFixed(1));
   setText(root, "noise", link.noiseDbm.toFixed(1));
+  setText(
+    root,
+    "evm",
+    link.modulation === "outage" ? "Outage" : `EVM ${(evmFraction(link.snrDb) * 100).toFixed(1)}%`,
+  );
   const tier = root.querySelector<HTMLElement>('[data-pose="tier"]');
-  if (!tier) return;
-  tier.textContent = TIER_LABEL[link.modulation];
-  tier.style.color = link.modulation === "outage" ? "#94a3b8" : rampColor(link.modulation);
+  if (tier) {
+    tier.textContent = TIER_LABEL[link.modulation];
+    tier.style.color = link.modulation === "outage" ? "#94a3b8" : rampColor(link.modulation);
+  }
+  return link;
 }
 
 function rampColor(id: ModulationTier): string {
@@ -185,7 +200,7 @@ function formatFrequency(ghz: number): string {
   return ghz >= 10 ? ghz.toFixed(1) : ghz.toFixed(2);
 }
 
-function drawConstellation(canvas: HTMLCanvasElement) {
+function drawConstellation(canvas: HTMLCanvasElement, tier: ModulationTier, snrDb: number) {
   const context = canvas.getContext("2d");
   if (!context) return;
   const width = canvas.clientWidth;
@@ -199,7 +214,7 @@ function drawConstellation(canvas: HTMLCanvasElement) {
 
   const cx = width / 2;
   const cy = height / 2;
-  context.strokeStyle = "rgba(148, 163, 184, 0.18)";
+  context.strokeStyle = "rgba(148, 163, 184, 0.28)";
   context.lineWidth = 1;
   context.beginPath();
   context.moveTo(12, cy);
@@ -208,31 +223,29 @@ function drawConstellation(canvas: HTMLCanvasElement) {
   context.lineTo(cx, height - 10);
   context.stroke();
 
-  context.strokeStyle = "rgba(148, 163, 184, 0.08)";
-  const levels = [-3, -1, 1, 3];
-  const spacing = Math.min(width, height) * 0.16;
-  context.beginPath();
-  for (const level of levels) {
-    const x = cx + level * spacing;
-    const y = cy - level * spacing;
-    context.moveTo(x, cy - 3.2 * spacing);
-    context.lineTo(x, cy + 3.2 * spacing);
-    context.moveTo(cx - 3.2 * spacing, y);
-    context.lineTo(cx + 3.2 * spacing, y);
-  }
-  context.stroke();
+  const levels = constellationLevels(tier);
+  if (levels.length === 0) return;
+  const order = levels.length;
+  const maxLevel = order - 1;
+  const unit = (Math.min(width, height) * 0.4) / maxLevel;
+  const symbolPower = (2 * (order * order - 1)) / 3;
+  const sigma = evmFraction(snrDb) * Math.sqrt(symbolPower) * unit;
+  const color = rampColor(tier);
+  const point = Math.min(3.2, Math.max(1.15, unit * 0.42));
 
   for (const i of levels) {
     for (const q of levels) {
-      const x = cx + i * spacing;
-      const y = cy - q * spacing;
-      context.fillStyle = "rgba(0, 240, 255, 0.16)";
+      const x = cx + i * unit;
+      const y = cy - q * unit;
+      if (sigma > 1.5) {
+        context.fillStyle = hexAlpha(color, 0.22);
+        context.beginPath();
+        context.arc(x, y, sigma, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.fillStyle = color;
       context.beginPath();
-      context.arc(x, y, 6, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = "#00F0FF";
-      context.beginPath();
-      context.arc(x, y, 2.1, 0, Math.PI * 2);
+      context.arc(x, y, point, 0, Math.PI * 2);
       context.fill();
     }
   }
@@ -241,4 +254,19 @@ function drawConstellation(canvas: HTMLCanvasElement) {
   context.font = "10px ui-monospace, monospace";
   context.fillText("I", width - 16, cy - 4);
   context.fillText("Q", cx + 4, 14);
+}
+
+function constellationLevels(tier: ModulationTier): number[] {
+  const order = tier === "qpsk" ? 2 : tier === "16qam" ? 4 : tier === "64qam" ? 8 : tier === "256qam" ? 16 : 0;
+  const levels: number[] = [];
+  for (let index = 0; index < order; index += 1) levels.push(-(order - 1) + index * 2);
+  return levels;
+}
+
+function hexAlpha(hex: string, alpha: number): string {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const red = (value >> 16) & 255;
+  const green = (value >> 8) & 255;
+  const blue = value & 255;
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }

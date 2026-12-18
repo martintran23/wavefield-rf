@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { downtownCanyon } from "../src/data/presets/downtownCanyon";
 import {
+  coverageFromGrid,
   evaluateLink,
+  evmFraction,
   fillSnrGrid,
   mcsMbps,
   rmsDelaySpreadNs,
@@ -32,6 +34,12 @@ describe("modulation tiers", () => {
     expect(mcsMbps(18, 1e8)).toBeCloseTo(273, 6);
     expect(mcsMbps(25, 1e8)).toBeCloseTo(555.5, 6);
     expect(shannonMbps(0, 1e8)).toBeCloseTo(100, 6);
+  });
+
+  it("turns 20 dB of SNR into a 10% EVM", () => {
+    expect(evmFraction(20)).toBeCloseTo(0.1, 12);
+    expect(evmFraction(0)).toBeCloseTo(1, 12);
+    expect(evmFraction(40)).toBeCloseTo(0.01, 12);
   });
 });
 
@@ -251,6 +259,34 @@ describe("downtown probe", () => {
     let blank = 0;
     for (const value of grid) if (Number.isNaN(value)) blank += 1;
     expect(blank).toBeGreaterThan(1000);
+
+    const coverage = coverageFromGrid(grid);
+    expect(coverage.outdoorCells + coverage.indoorCells).toBe(40000);
+    expect(coverage.indoorCells).toBe(blank);
+    expect(coverage.percent).not.toBeNull();
+    if (!coverage.percent) return;
+    const share = Object.values(coverage.percent).reduce((sum, value) => sum + value, 0);
+    expect(share).toBeCloseTo(100, 6);
+  });
+});
+
+describe("coverage fractions", () => {
+  it("counts outdoor tiers and leaves NaN cells out of the percentage", () => {
+    const coverage = coverageFromGrid([2, 5, 12, 20, 30, Number.NaN]);
+    expect(coverage.outdoorCells).toBe(5);
+    expect(coverage.indoorCells).toBe(1);
+    expect(coverage.percent).toEqual({
+      outage: 20,
+      qpsk: 20,
+      "16qam": 20,
+      "64qam": 20,
+      "256qam": 20,
+    });
+  });
+
+  it("returns a null percentage when every cell is blank", () => {
+    expect(coverageFromGrid([Number.NaN, Number.NaN]).percent).toBeNull();
+    expect(coverageFromGrid([Number.NaN, Number.NaN]).indoorCells).toBe(2);
   });
 });
 

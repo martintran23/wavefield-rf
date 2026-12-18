@@ -1,4 +1,11 @@
-import { GRID_RESOLUTION, UE_HEIGHT_M, type BuildingFootprint, type ModulationTier, type ProbeTelemetry } from "../types/rf";
+import {
+  GRID_RESOLUTION,
+  UE_HEIGHT_M,
+  type BuildingFootprint,
+  type CoverageFractions,
+  type ModulationTier,
+  type ProbeTelemetry,
+} from "../types/rf";
 import {
   DEFAULT_BANDWIDTH_HZ,
   DEFAULT_NOISE_FIGURE_DB,
@@ -61,6 +68,11 @@ export function thermalNoiseDbm(bandwidthHz: number, noiseFigureDb: number): num
   return -174 + 10 * Math.log10(bandwidthHz) + noiseFigureDb;
 }
 
+/** RMS EVM as a fraction of the symbol amplitude: 10^(−SNR/20). */
+export function evmFraction(snrDb: number): number {
+  return 10 ** (-snrDb / 20);
+}
+
 /** Inclusive lower edges: 3, 10, 18, and 25 dB. */
 export function tierFromSnr(snrDb: number): ModulationTier {
   if (snrDb < 3) return "outage";
@@ -68,6 +80,35 @@ export function tierFromSnr(snrDb: number): ModulationTier {
   if (snrDb < 18) return "16qam";
   if (snrDb < 25) return "64qam";
   return "256qam";
+}
+
+const EMPTY_COUNTS: Record<ModulationTier, number> = {
+  outage: 0,
+  qpsk: 0,
+  "16qam": 0,
+  "64qam": 0,
+  "256qam": 0,
+};
+
+/** Percent of outdoor cells in each tier. Non-finite samples are indoor and excluded. */
+export function coverageFromGrid(snr: ArrayLike<number>): CoverageFractions {
+  const counts = { ...EMPTY_COUNTS };
+  let indoorCells = 0;
+  for (let index = 0; index < snr.length; index += 1) {
+    const value = snr[index] ?? Number.NaN;
+    if (!Number.isFinite(value)) {
+      indoorCells += 1;
+      continue;
+    }
+    counts[tierFromSnr(value)] += 1;
+  }
+  const outdoorCells = snr.length - indoorCells;
+  if (outdoorCells === 0) return { outdoorCells, indoorCells, percent: null };
+  const percent = { ...EMPTY_COUNTS };
+  (Object.keys(counts) as ModulationTier[]).forEach((tier) => {
+    percent[tier] = (100 * counts[tier]) / outdoorCells;
+  });
+  return { outdoorCells, indoorCells, percent };
 }
 
 export function spectralEfficiency(snrDb: number): number {
